@@ -22,8 +22,12 @@ struct ListeningView: View {
                     
                     if viewModel.isLoading {
                         ProgressView("Loading TED...")
-                    } else if let error = viewModel.errorMessage {
-                        Text(error).foregroundColor(.red).padding()
+                    } else if viewModel.errorMessage != nil {
+                        Text("暂无内容")
+                            .padding()
+                            .onTapGesture {
+                                viewModel.fetchLatestEpisode()
+                            }
                     } else {
                         VStack(spacing: 20) {
                             // 1. Vinyl Record (Top)

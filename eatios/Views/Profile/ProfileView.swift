@@ -21,10 +21,12 @@ struct ProfileView: View {
     @State private var showingDatePicker = false
     @State private var selectedEvents: [Event]?
     // Layout State
-    @State private var timelineSegments: [TimelineSegment] = []
-
+    // Layout Calculation (Computed in Body now)
     
     var body: some View {
+        let currentEvents = todaysEvents
+        let timelineSegments = calculateSegments(for: currentEvents)
+        
         NavigationView {
             ZStack {
                 // Background
@@ -33,7 +35,7 @@ struct ProfileView: View {
                 VStack(spacing: 0) {
                     // Timeline Canvas
                     GeometryReader { geo in
-                        if todaysEvents.isEmpty {
+                        if currentEvents.isEmpty {
                             // Empty Day State
                             VStack(spacing: 16) {
                                 Image(systemName: "calendar.badge.exclamationmark")
@@ -49,14 +51,14 @@ struct ProfileView: View {
                                 ZStack(alignment: .topLeading) {
                                     // 1. Draw Timeline (Segments)
                                     TimelineBackground(segments: timelineSegments)
-                                        .frame(height: totalHeight + 40) // Add buffer for bottom label 
+                                        .frame(height: getTotalHeight(segments: timelineSegments) + 40) // Add buffer for bottom label
                                     
                                     // 2. Place Events (Grouped)
-                                    ForEach(groupEvents(todaysEvents)) { cluster in
+                                    ForEach(groupEvents(currentEvents)) { cluster in
                                         EventTimelineItem(cluster: cluster)
                                             .position(
                                                 x: xPosition(for: cluster, in: geo.size.width),
-                                                y: yPosition(for: cluster.latestDate)
+                                                y: yPosition(for: cluster.latestDate, segments: timelineSegments)
                                             )
                                             .onTapGesture {
                                                 selectedEvents = cluster.events
@@ -86,7 +88,7 @@ struct ProfileView: View {
                     Spacer()
                     HStack {
                         Spacer()
-                    Button(action: { showingAddHealthData = true }) {
+                        Button(action: { showingAddHealthData = true }) {
                             Image(systemName: "plus")
                                 .font(.system(size: 24, weight: .bold)) // Adjust icon size
                                 .foregroundColor(.white)
@@ -160,15 +162,6 @@ struct ProfileView: View {
                     .datePickerStyle(.graphical)
             }
         }
-        .onAppear {
-            recalculateLayout()
-        }
-        .onChange(of: selectedDate) { _ in
-            recalculateLayout()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSManagedObjectContext.didSaveObjectsNotification)) { _ in
-             recalculateLayout()
-        }
     }
     
     var todaysEvents: [Event] {
@@ -197,15 +190,10 @@ struct ProfileView: View {
         var endY: CGFloat { startY + height }
     }
     
-    private func recalculateLayout() {
-        let events = todaysEvents
-        self.timelineSegments = calculateSegments(for: events)
-    }
+    // Recalculate Logic removed (computed in body)
 
-
-    
-    private var totalHeight: CGFloat {
-        timelineSegments.last?.endY ?? (30.0 * 24 + 100) // Fallback + extra padding for 24:00
+    private func getTotalHeight(segments: [TimelineSegment]) -> CGFloat {
+        segments.last?.endY ?? (30.0 * 24 + 100)
     }
     
     // MARK: - Clustering
@@ -304,15 +292,15 @@ struct ProfileView: View {
     }
     
     // ... (Keep yPosition) ...
-    func yPosition(for date: Date?) -> CGFloat {
+    func yPosition(for date: Date?, segments: [TimelineSegment]) -> CGFloat {
         guard let date = date else { return 0 }
         let calendar = Calendar.current
         let hour = Double(calendar.component(.hour, from: date))
         let minute = Double(calendar.component(.minute, from: date))
         let time = hour + minute / 60.0
         
-        guard let segment = timelineSegments.first(where: { time >= $0.startTime && time < $0.endTime }) else {
-            return timelineSegments.last?.endY ?? 0
+        guard let segment = segments.first(where: { time >= $0.startTime && time < $0.endTime }) else {
+            return segments.last?.endY ?? 0
         }
         
         let segmentDuration = segment.endTime - segment.startTime
